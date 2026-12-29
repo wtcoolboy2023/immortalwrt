@@ -206,7 +206,6 @@
 	status = "okay";
 };
 
-/* the stock firmware's NOR layout; its kernels are in HL_backup0 and 1 */
 &blsp1_spi1 {
 	pinctrl-0 = <&spi_0_pins>;
 	pinctrl-names = "default";
@@ -216,6 +215,7 @@
 		compatible = "jedec,spi-nor";
 		reg = <0>;
 		spi-max-frequency = <50000000>;
+
 		partitions {
 			compatible = "qcom,smem-part";
 			qcom,smem-flash-id = <0>;
@@ -277,6 +277,7 @@
 		reg = <0>;
 		nand-ecc-step-size = <512>;
 		nand-bus-width = <8>;
+
 		partitions {
 			compatible = "qcom,smem-part";
 			qcom,smem-flash-id = <1>;

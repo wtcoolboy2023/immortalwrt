@@ -17,7 +17,7 @@
 		led-failsafe = &led_power_red;
 		led-running = &led_power_green;
 		led-upgrade = &led_power_green;
-		label-mac-device = <&gmac0>;
+		label-mac-device = &gmac0;
 	};
 
 	chosen {
@@ -136,6 +136,7 @@
 };
 
 &qpic_nand {
+	qcom,boot-bch4;
 	pinctrl-0 = <&qpic_pins>;
 	pinctrl-names = "default";
 	status = "okay";

@@ -7,6 +7,7 @@
 #include <linux/bitmap.h>
 #include <linux/cleanup.h>
 #include <linux/mutex.h>
+#include <linux/qca_edma.h>
 #include <linux/units.h>
 #include <linux/regmap.h>
 #include <linux/rhashtable.h>
@@ -15,11 +16,13 @@
 #include <linux/types.h>
 #include <linux/wait.h>
 #include <linux/io.h>
+#include <linux/soc/qcom/qca_ppe.h>
 #include <net/dsa.h>
 
 #define QCA_PPE_MAX_PORTS		8
 #define QCA_PPE_CPU_PORT		0
-#define QCA_PPE_MAX_BRIDGES		(PPE_VSI_MAX - 1)
+/* VSI 0 carries standalone ports. Reserve the last VSI for VLAN misses. */
+#define QCA_PPE_MAX_BRIDGES		(PPE_VSI_MAX - 2)
 #define QCA_PPE_DSA_SERVICE_MAX	8
 #define QCA_PPE_DSA_RX_VID_BASE	0xe00
 #define QCA_PPE_DSA_TX_VID_BASE	0xf00
@@ -383,9 +386,13 @@
 /* Service-code tables.  These offsets are the HPPE SSDK layout: the
  * egress table is eight bytes per entry, unlike the ingress tables. */
 #define PPE_SERVICE_TBL(idx)		(PPE_IVLAN_BASE + 0x6000 + (idx) * 0x10)
+#define PPE_SC_BYP_FLOW_LOOKUP		BIT(5)
+#define PPE_SC_BYP_FLOW_ACTION		BIT(6)
+#define PPE_SC_BYP_FLOW_SERVICE_CODE	BIT(14)
 
 #define PPE_IN_L2_SERVICE_TBL(idx)	(PPE_L2_BASE + 0x4000 + (idx) * 0x10)
 #define PPE_IN_L2_SERVICE_DST_VALID	BIT(0)
+#define PPE_IN_L2_SERVICE_DST_PORT	GENMASK(4, 1)
 #define PPE_IN_L2_SERVICE_BYPASS	GENMASK(29, 6)
 #define PPE_IN_L2_SERVICE_FAKE_MAC_DROP_BYP	BIT(21)
 
@@ -1336,7 +1343,13 @@
 #define PPE_BM_PHY_START		8
 
 #define PPE_VSI_MAX			32
+#define PPE_VSI_NO_VLAN			(PPE_VSI_MAX - 1)
 #define PPE_VSI_INVALID			U32_MAX
+/* The ingress L3 interfaces: one per VSI, numbered as the VSI, then one per
+ * port for a port outside every bridge. Egress interfaces are allocated above.
+ */
+#define PPE_PORT_L3_IF(port)		(PPE_VSI_MAX + (port))
+#define PPE_L3_IF_FIXED			PPE_PORT_L3_IF(QCA_PPE_MAX_PORTS)
 #define PPE_DEFAULT_MTU			1514
 #define PPE_MAX_FRAME_SIZE		12288
 #define PPE_AGE_UNIT_MS			8000
@@ -1358,7 +1371,9 @@
 #define PPE_TRUNK_GROUPS		2
 
 #define PPE_XLT_TBL_NUM			64
+#define PPE_XLT_NO_VLAN			(PPE_XLT_TBL_NUM - 1)
 #define QCA_PPE_ROUTED_XLT_SLOTS	8
+#define PPE_XLT_ROUTED_START		(PPE_XLT_NO_VLAN - QCA_PPE_ROUTED_XLT_SLOTS)
 #define PPE_XLT_MISS_RDT_TO_CPU		3
 #define PPE_XLT_MISS_DROP		1
 #define PPE_XLT_CVID_ADDORREPLACE	1
@@ -1371,6 +1386,8 @@
 #define PPE_EG_UNMODIFIED		2
 
 #define PPE_MAX_SERVICE_CODES		256
+/* PPE-to-host flows use EDMA queues 16–27, including while NSS runs. */
+#define PPE_SC_HOST_FLOW		17
 #define PPE_MAX_CPU_CODES		256
 #define PPE_MAX_VPORT			256
 
@@ -1399,6 +1416,7 @@ struct ppe_data {
 	u8 num_ports;
 	u8 num_gmacs;
 	u8 mru_mtu_ctrl_stride;
+	u8 first_vport;
 	u8 loopback_port;
 	u8 bm_phy_end;
 	u8 bm_internal_start;
@@ -1502,11 +1520,16 @@ struct ppe_res {
 #define PPE_PPPOE_SESSIONS		16
 
 struct ppe_uplink {
+	u16 svid;
+	int service;
 	u16 ref;
 	u16 vid;
 	u8 port;
+	/* No VSI of its own when untagged */
 	s8 vsi;
 	s8 mymac;
+	/* The interface its frames route on and its sessions name */
+	u8 l3_if;
 	int xlt;
 };
 
@@ -1670,6 +1693,34 @@ struct ppe_dsa_service {
 	s16 xlt;
 };
 
+struct ppe_vp;
+
+/* Match the packet as it enters the virtual port, before any PPE edits. */
+struct ppe_vp_key {
+	union {
+		__be32 v4[2];
+		struct in6_addr v6[2];
+	} addr;
+	__be16 port[2];
+	u8 proto;
+	u8 v6;
+	u8 vp;
+	u8 pad;
+};
+
+struct ppe_vp_flow {
+	struct hlist_node node;
+	unsigned long hold;
+	unsigned long pass;
+	struct ppe_vp_key key;
+};
+
+struct ppe_vp_cache {
+	struct ppe_vp_key key;
+	struct ppe_vp_flow *f;
+	unsigned int gen;
+};
+
 struct qca_ppe_priv {
 	struct dsa_switch ds;
 	struct regmap *regmap;
@@ -1741,6 +1792,8 @@ struct qca_ppe_priv {
 	 */
 	int ul_port;
 	u16 ul_vid;
+	u16 ul_svid;
+	int ul_sw;
 	u16 ul_sid;
 	/* The PPPoE peer's address and the uplink's own, as u64, for upload
 	 * frames the shaper device builds itself; read locklessly.
@@ -1755,13 +1808,14 @@ struct qca_ppe_priv {
 	u16 dsa_core_egress_refs[QCA_PPE_MAX_PORTS];
 	/* A nested S-tag DSA conduit also needs its tag on CPU slow-path TX. */
 	u32 dsa_core_egress_base;
+	u32 qca_core_ports;
 	u32 flow_reject[PPE_REJECT_MAX];
 	struct ppe_flow_reject_info flow_reject_info[PPE_REJECT_MAX];
 	u64 flow_failure_sequence;
 	struct ppe_flow_failure flow_failures[PPE_FLOW_FAILURE_HISTORY];
 	u32 flow_hw_errors[6];
 	/* Which devices the NSS firmware forwards to, while it runs. */
-	bool (__rcu *fw_carries)(int ifindex);
+	enum qca_ppe_fw_flow (__rcu *fw_takes)(struct flow_cls_offload *f);
 	u32 flow_offloaded;
 	u32 flow_reinstalled;
 	u32 flow_destroy_miss;
@@ -1834,6 +1888,10 @@ struct qca_ppe_priv {
 	DECLARE_BITMAP(xlt_bitmap, PPE_XLT_TBL_NUM);
 	/* The VSI each port is bound to, 0 outside a bridge. */
 	u32 port_vsi[QCA_PPE_MAX_PORTS];
+	/* The VSI a standalone port's untagged frames are classified into
+	 * while it carries a tagged uplink, 0 while it has none.
+	 */
+	u8 port_untag_vsi[QCA_PPE_MAX_PORTS];
 	/* The member mask each VSI was last programmed with, so a bridge flag
 	 * that narrows a flood class can reprogram every VSI it reaches.
 	 */
@@ -1850,6 +1908,15 @@ struct qca_ppe_priv {
 	u8 trunk_backup;
 	u32 trunk_hash;
 	struct qca_ppe_bridge_vsi bridges[QCA_PPE_MAX_BRIDGES];
+	/* Virtual bridge ports and their flow hash, updated under flow_lock. */
+	struct ppe_vp __rcu *vp[PPE_MAX_VPORT];
+	struct hlist_head *vp_hash;
+	struct ppe_vp_cache __percpu *vp_cache;
+	unsigned int vp_next;
+	u32 vp_hash_mask;
+	unsigned int vp_gen;
+	bool vp_stopped;
+	struct notifier_block vp_nb;
 	struct qca_ppe_vlan_entry vlans[PPE_VSI_MAX];
 	struct net_device *port_br_dev[QCA_PPE_MAX_PORTS];
 	u32 vlan_filtering;
@@ -2030,7 +2097,7 @@ int ppe_fdb_replay_vlan(struct qca_ppe_priv *priv, struct dsa_port *cpu_dp,
 			const struct qca_ppe_vlan_entry *vlan);
 
 int qca_ppe_vlan_setup(struct dsa_switch *ds);
-int ppe_dsa_core_port_set_base(struct qca_ppe_priv *priv, int port, bool core);
+int ppe_dsa_core_port_set_base(struct qca_ppe_priv *priv, int port, bool core, bool qca);
 int qca_ppe_port_vlan_filtering(struct dsa_switch *ds, int port,
 				bool vlan_filtering,
 				struct netlink_ext_ack *extack);
@@ -2042,6 +2109,24 @@ int qca_ppe_port_vlan_del(struct dsa_switch *ds, int port,
 
 void ppe_flow_init(struct qca_ppe_priv *priv);
 void ppe_flow_excep_init(struct qca_ppe_priv *priv);
+void ppe_flow_tx_service_init(struct qca_ppe_priv *priv);
+void ppe_qm_host_flow_init(struct qca_ppe_priv *priv);
+struct qca_ppe_bridge_vsi *bridge_vsi_find(struct qca_ppe_priv *priv,
+					  struct net_device *br_dev);
+void ppe_port_l3_if_set(struct qca_ppe_priv *priv, int port, bool valid);
+void ppe_port_vsi_set(struct qca_ppe_priv *priv, int port, u32 vsi);
+void ppe_port_mru_mtu_set(struct qca_ppe_priv *priv, int port, u32 frame_size);
+int ppe_vp_init(struct qca_ppe_priv *priv);
+void ppe_vp_stop(struct qca_ppe_priv *priv);
+void ppe_vp_exit(struct qca_ppe_priv *priv);
+void ppe_vp_bridge_up(struct qca_ppe_priv *priv, struct net_device *br_dev);
+void ppe_vp_bridge_down(struct qca_ppe_priv *priv, struct net_device *br_dev);
+void ppe_vp_debugfs_init(struct qca_ppe_priv *priv);
+int ppe_vp_ingress(struct qca_ppe_priv *priv, int ifindex, int *port, u8 *id);
+void ppe_vp_flow_add(struct qca_ppe_priv *priv, struct ppe_vp_flow *f);
+void ppe_vp_flow_del(struct qca_ppe_priv *priv, struct ppe_vp_flow *f);
+void ppe_flow_drop_vp(struct qca_ppe_priv *priv, u8 vp);
+bool ppe_vp_rx(struct dsa_switch *ds, struct sk_buff *skb, u32 port);
 void ppe_qm_pri_map_init(struct qca_ppe_priv *priv);
 void ppe_flow_qos_init(struct qca_ppe_priv *priv);
 int ppe_flow_op(struct qca_ppe_priv *priv, u32 op_type,
@@ -2104,6 +2189,10 @@ int ppe_flow_shaper_set(struct qca_ppe_priv *priv, bool upload,
 #define PPE_XDEV_PUSH		BIT_ULL(32)
 #define PPE_XDEV_DL		BIT_ULL(33)
 #define PPE_XDEV_UL		BIT_ULL(34)
+void ppe_flow_port_l3_if_sync(struct qca_ppe_priv *priv, int port);
+void ppe_flow_port_untagged_sync(struct qca_ppe_priv *priv, int port);
+void ppe_flow_port_l3_if_init(struct qca_ppe_priv *priv, int port);
+void ppe_flow_port_l3_if_mtu(struct qca_ppe_priv *priv, int port, int mtu);
 void ppe_flow_purge_vsi(struct qca_ppe_priv *priv, u32 vsi);
 void ppe_flow_fw_purge(struct qca_ppe_priv *priv);
 void ppe_flow_purge_bridge_port(struct qca_ppe_priv *priv, int port);

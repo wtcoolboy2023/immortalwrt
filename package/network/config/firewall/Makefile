@@ -9,17 +9,17 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=firewall
-PKG_RELEASE:=5
+PKG_RELEASE:=7
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL=$(PROJECT_GIT)/project/firewall3.git
 PKG_SOURCE_DATE:=2025-10-03
 PKG_SOURCE_VERSION:=3a65fde5a3e675fdf2a24cb3f5d12d0a426be36e
 PKG_MIRROR_HASH:=1cc9756d9a35353c9437355a622b6a4bd53e2d2db4596f1001fe3d90c5983e68
-PKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
+PKG_MAINTAINER:=
 PKG_LICENSE:=ISC
 
-PKG_CONFIG_DEPENDS := CONFIG_IPV6
+PKG_CONFIG_DEPENDS := CONFIG_IPV6 CONFIG_PACKAGE_fullconenat-sonic
 
 PKG_BUILD_FLAGS:=gc-sections lto
 
@@ -60,6 +60,7 @@ define Package/firewall/install
 	$(INSTALL_CONF) ./files/firewall.user $(1)/etc/firewall.user
 	$(INSTALL_DIR) $(1)/usr/share/fw3
 	$(INSTALL_CONF) $(PKG_BUILD_DIR)/helpers.conf $(1)/usr/share/fw3
+	$(if $(CONFIG_PACKAGE_fullconenat-sonic),,$(SED) '/^[[:space:]]*option[[:space:]]*fullcone[[:space:]]/d' $(1)/etc/config/firewall)
 endef
 
 $(eval $(call BuildPackage,firewall))

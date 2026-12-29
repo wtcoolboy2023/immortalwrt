@@ -92,7 +92,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  	return -1;
 --- a/src/ap/hostapd.c
 +++ b/src/ap/hostapd.c
-@@ -5124,6 +5124,53 @@ int hostapd_fill_cca_settings(struct hos
+@@ -5116,6 +5116,53 @@ int hostapd_fill_cca_settings(struct hos
  }
  
  
@@ -146,7 +146,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  void hostapd_switch_color_timeout_handler(void *eloop_data, void *user_ctx)
  {
  	struct hostapd_data *hapd = (struct hostapd_data *) eloop_data;
-@@ -5140,14 +5187,6 @@ void hostapd_switch_color_timeout_handle
+@@ -5132,14 +5179,6 @@ void hostapd_switch_color_timeout_handle
  	if (delta_t < DOT11BSS_COLOR_COLLISION_AP_PERIOD)
  		return;
  
@@ -161,7 +161,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  	avoided = hostapd_bss_colors_avoided(hapd->iface);
  	r = os_random() % HE_OPERATION_BSS_COLOR_MAX;
  	for (i = 0; i < HE_OPERATION_BSS_COLOR_MAX; i++) {
-@@ -5168,29 +5207,7 @@ void hostapd_switch_color_timeout_handle
+@@ -5160,29 +5199,7 @@ void hostapd_switch_color_timeout_handle
  		return;
  	}
  

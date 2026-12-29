@@ -6,9 +6,9 @@ PKG_RELEASE:=1
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL=$(PROJECT_GIT)/project/firmware/qca-wireless.git
-PKG_SOURCE_DATE:=2026-11-19
-PKG_SOURCE_VERSION:=6d7ddb81dfd1f641f96c94aef62a050ee4e46bf5
-PKG_MIRROR_HASH:=12b2ebae1515d07da1054f73a4b050dca168902e29d3135196c19551437b93b3
+PKG_SOURCE_DATE:=2026-12-12
+PKG_SOURCE_VERSION:=54a48d9628206d41496a09dc935b56c34dd775ea
+PKG_MIRROR_HASH:=9b73577cfd309e056a0f1177e595ca92a40781459726a06f8856d4411c9322dc
 PKG_FLAGS:=nonshared
 
 include $(INCLUDE_DIR)/package.mk
@@ -62,6 +62,12 @@ ALLWIFIBOARDS:= \
 	iodata_wn-dax3000gr \
 	jdcloud_re-cs-02 \
 	jdcloud_re-ss-01 \
+	jiorouter_ax6000-jidu6111 \
+	jiorouter_ax6000-jidu6411 \
+	jiorouter_ax6000-jidu6611 \
+	jiorouter_ax6000-jidu6711 \
+	jiorouter_ax6000-jidu6811 \
+	jiorouter_ax6000-jidu6911 \
 	link_nn6000 \
 	linksys_homewrk \
 	linksys_mr2000 \
@@ -78,6 +84,7 @@ ALLWIFIBOARDS:= \
 	linksys_mx8500 \
 	linksys_spnmx56 \
 	linksys_whw03 \
+	liteon_wpx8324 \
 	meraki_mr30h \
 	meraki_underdog \
 	meraki_z3 \
@@ -278,7 +285,7 @@ endef
 # 2. Add $(eval $(call generate-ipq-wifi-package,<devicename>,<display name>))
 #
 # Board files should follow this name structure:
-#   board-<devicename>.<qca4019|qca9888|qca9889|qca9984|qca99x0|ipq6018|ipq8074>
+#   board-<devicename>.<qca4019|qca9888|qca9889|qca9984|qca99x0|ipq6018|ipq8074|ipq9574|qcn9074>
 
 $(eval $(call generate-ipq-wifi-package,8devices_kiwi,8devices Kiwi))
 $(eval $(call generate-ipq-wifi-package,8devices_mango,8devices Mango))
@@ -315,6 +322,12 @@ $(eval $(call generate-ipq-wifi-package,ignitenet_ss-w2-ac2600,Ignitenet SS-W2-A
 $(eval $(call generate-ipq-wifi-package,iodata_wn-dax3000gr,I-O DATA WN-DAX3000GR))
 $(eval $(call generate-ipq-wifi-package,jdcloud_re-cs-02,JDCloud RE-CS-02))
 $(eval $(call generate-ipq-wifi-package,jdcloud_re-ss-01,JDCloud RE-SS-01))
+$(eval $(call generate-ipq-wifi-package,jiorouter_ax6000-jidu6111,JioRouter AX6000 JIDU6111))
+$(eval $(call generate-ipq-wifi-package,jiorouter_ax6000-jidu6411,JioRouter AX6000 JIDU6411))
+$(eval $(call generate-ipq-wifi-package,jiorouter_ax6000-jidu6611,JioRouter AX6000 JIDU6611))
+$(eval $(call generate-ipq-wifi-package,jiorouter_ax6000-jidu6711,JioRouter AX6000 JIDU6711))
+$(eval $(call generate-ipq-wifi-package,jiorouter_ax6000-jidu6811,JioRouter AX6000 JIDU6811))
+$(eval $(call generate-ipq-wifi-package,jiorouter_ax6000-jidu6911,JioRouter AX6000 JIDU6911))
 $(eval $(call generate-ipq-wifi-package,link_nn6000,Link NN6000))
 $(eval $(call generate-ipq-wifi-package,linksys_homewrk,Linksys HomeWRK))
 $(eval $(call generate-ipq-wifi-package,linksys_mr2000,Linksys MR2000))
@@ -331,6 +344,7 @@ $(eval $(call generate-ipq-wifi-package,linksys_mx6200,Linksys MX6200))
 $(eval $(call generate-ipq-wifi-package,linksys_mx8500,Linksys MX8500))
 $(eval $(call generate-ipq-wifi-package,linksys_spnmx56,Linksys SPNMX56))
 $(eval $(call generate-ipq-wifi-package,linksys_whw03,Linksys WHW03))
+$(eval $(call generate-ipq-wifi-package,liteon_wpx8324,Lite-On WPX8324))
 $(eval $(call generate-ipq-wifi-package,meraki_mr30h,Meraki MR30H))
 $(eval $(call generate-ipq-wifi-package,meraki_underdog,Meraki underdog))
 $(eval $(call generate-ipq-wifi-package,meraki_z3,Meraki Z3))

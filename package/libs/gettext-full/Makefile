@@ -17,7 +17,7 @@ PKG_HASH:=71132a3fb71e68245b8f2ac4e9e97137d3e5c02f415636eb508ae607bc01add7
 PKG_BUILD_DIR:=$(BUILD_DIR)/gettext-$(PKG_VERSION)
 HOST_BUILD_DIR:=$(BUILD_DIR_HOST)/gettext-$(PKG_VERSION)
 
-PKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
+PKG_MAINTAINER:=
 PKG_LICENSE:=LGPL-2.1-or-later
 PKG_LICENSE_FILES:=gettext-runtime/intl/COPYING.LIB
 PKG_CPE_ID:=cpe:/a:gnu:gettext
@@ -86,13 +86,14 @@ CONFIGURE_ARGS += \
 	--disable-rpath \
 	--enable-nls \
 	--disable-java \
+	--disable-d \
+	--disable-modula2 \
 	--disable-openmp \
 	--disable-curses \
 	--with-included-libintl \
 	--without-libintl-prefix \
-	--without-libexpat-prefix \
 	--with-libunistring-prefix=$(STAGING_DIR)/usr \
-	--with-libxml2-prefix=$(STAGING_DIR) \
+	--with-libxml2-prefix=$(STAGING_DIR)/usr \
 	--without-emacs
 
 HOST_CONFIGURE_ARGS += \
@@ -101,8 +102,11 @@ HOST_CONFIGURE_ARGS += \
 	--disable-libasprintf \
 	--disable-rpath \
 	--disable-java \
+	--disable-d \
+	--disable-modula2 \
 	--disable-openmp \
 	--without-emacs \
+	--without-selinux \
 	--with-libiconv-prefix=$(STAGING_DIR_HOSTPKG) \
 	--with-libunistring-prefix=$(STAGING_DIR_HOSTPKG) \
 	--with-libxml2-prefix=$(STAGING_DIR_HOSTPKG)
@@ -118,6 +122,8 @@ define Host/Bootstrap
 		for dir in $$$$(find . -maxdepth 3 \( -name configure.ac -o -name configure.in \) -exec dirname {} \;); do \
 			(cd $$$$dir && $(AM_TOOL_PATHS) $(STAGING_DIR_HOST)/bin/libtoolize --copy --force) || exit 1; \
 		done && \
+		$(AM_TOOL_PATHS) \
+		$(STAGING_DIR_HOST)/bin/libtoolize --copy --force && \
 		$(AM_TOOL_PATHS) \
 		./autogen.sh \
 	)
@@ -144,6 +150,8 @@ define Build/Bootstrap
 		for dir in $$$$(find . -maxdepth 3 \( -name configure.ac -o -name configure.in \) -exec dirname {} \;); do \
 			(cd $$$$dir && $(AM_TOOL_PATHS) $(STAGING_DIR_HOST)/bin/libtoolize --copy --force) || exit 1; \
 		done && \
+		$(AM_TOOL_PATHS) \
+		$(STAGING_DIR_HOST)/bin/libtoolize --copy --force && \
 		$(AM_TOOL_PATHS) \
 		./autogen.sh \
 	)

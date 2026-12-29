@@ -71,7 +71,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  static void ap_sta_disconnect_common(struct hostapd_data *hapd,
  				     struct sta_info *sta, unsigned int timeout,
  				     bool free_1x)
-@@ -2259,14 +2270,15 @@ void ap_sta_deauth_cb(struct hostapd_dat
+@@ -2273,14 +2284,15 @@ void ap_sta_deauth_cb(struct hostapd_dat
  }
  
  
@@ -89,7 +89,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  }
  
  
-@@ -2285,6 +2297,7 @@ void ap_sta_clear_disconnect_timeouts(st
+@@ -2299,6 +2311,7 @@ void ap_sta_clear_disconnect_timeouts(st
  			   hapd->conf->iface, MAC2STR(sta->addr));
  	sta->flags &= ~(WLAN_STA_PENDING_DEAUTH_CB |
  			WLAN_STA_PENDING_DISASSOC_CB);

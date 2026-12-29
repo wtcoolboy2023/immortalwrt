@@ -261,7 +261,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  #endif /* CONFIG_NO_RADIUS */
  
  	ssid = &hapd->conf->ssid;
-@@ -6259,6 +6260,28 @@ int hostapd_mld_add_link(struct hostapd_
+@@ -6251,6 +6252,28 @@ int hostapd_mld_add_link(struct hostapd_
  }
  
  
@@ -290,7 +290,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  int hostapd_mld_remove_link(struct hostapd_data *hapd)
  {
  	struct hostapd_mld *mld = hapd->mld;
-@@ -6300,6 +6323,10 @@ int hostapd_mld_remove_link(struct hosta
+@@ -6292,6 +6315,10 @@ int hostapd_mld_remove_link(struct hosta
  			hostapd_mld_move_vlan_list(hapd, next_fbss);
  
  		mld->fbss = next_fbss;

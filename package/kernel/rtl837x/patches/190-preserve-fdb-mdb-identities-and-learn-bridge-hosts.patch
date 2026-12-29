@@ -1,15 +1,15 @@
 From: ViKing <viking.yfy@qq.com>
-Date: Wed, 09 Dec 2026 17:45:37 +0800
+Date: Thu, 24 Dec 2026 20:50:05 +0800
 Subject: [PATCH] rtl837x: preserve FDB and MDB identities and learn bridge hosts
 
 Use customer VID keys for forwarding entries and hide DSA transport
 VIDs in FDB dumps. Delete a static unicast entry only if it still
 points to the requesting port.
 
-Use CPU port assisted learning on BE3600 P8 and RG-EG310MG-P.
-Each switch on those boards is an independent DSA tree. A bridge
-destination learned through the other tree is reached through the
-local CPU port. Keep this scoped to bridge FDB entries.
+Enable CPU port assisted learning when another enabled switch on
+the MDIO bus belongs to an independent DSA tree. Detect peers from
+the firmware topology without depending on device probe order.
+Keep this scoped to bridge FDB entries.
 
 Split from:
   160-select-service-tag-and-native-callbacks.patch ([PATCH] rtl837x: select service tag and native forwarding callbacks)
@@ -27,7 +27,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
 
 --- a/src/rtl8372n.c
 +++ b/src/rtl8372n.c
-@@ -2334,7 +2334,7 @@
+@@ -2355,7 +2355,7 @@ rtl8372n_port_fdb_static_add(struct real
  }
  
  static int
@@ -36,7 +36,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  			     const unsigned char *addr, u16 vid)
  {
  	struct rtl837x_lut_entry entry = {0};
-@@ -2357,6 +2357,10 @@
+@@ -2378,6 +2378,10 @@ rtl8372n_port_fdb_static_del(struct real
  	if (ret)
  		return ret;
  
@@ -47,7 +47,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  	dev_dbg(priv->dev, "[%s]:deleted mac:%pM vid:%04d addr: %04d\n",
  		__func__, addr, vid, entry.addr);
  	return rtl837x_lut_del(priv, entry.addr);
-@@ -2364,56 +2368,31 @@
+@@ -2385,56 +2389,31 @@ rtl8372n_port_fdb_static_del(struct real
  
  static int
  rtl8372n_port_fdb_add(struct dsa_switch *ds, int port,
@@ -111,8 +111,8 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  
  	if (db.type != DSA_DB_PORT && db.type != DSA_DB_BRIDGE)
  		return -EOPNOTSUPP;
-@@ -2421,28 +2400,11 @@
- 	if (dsa_fdb_present_in_other_db(ds, port, addr, vid, db))
+@@ -2443,28 +2422,11 @@ rtl8372n_port_fdb_del(struct dsa_switch
+ 	    dsa_fdb_present_in_other_db(ds, port, addr, vid, db))
  		return 0;
  
 -	if (db.type == DSA_DB_BRIDGE && is_8021q_tag(priv->tag_proto)) {
@@ -145,7 +145,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  }
  
  static int
-@@ -2465,7 +2427,7 @@
+@@ -2487,7 +2449,7 @@ rtl8372n_port_fdb_dump(struct dsa_switch
  		if (entry.addr < i)
  			break;
  		/* We need to hide the dsa_8021q VLANs from the user. */
@@ -154,7 +154,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  			entry.uc.key.vid_fid = 0;
  		ret = cb(entry.uc.key.mac_addr, entry.uc.key.vid_fid, entry.uc.is_static,
  			 data);
-@@ -2485,7 +2447,7 @@
+@@ -2507,7 +2469,7 @@ rtl8372n_port_mdb_add(struct dsa_switch
  	struct rtl837x_lut_entry entry = {0};
  	struct realtek_priv *priv = ds->priv;
  	const u8 *addr = mdb->addr;
@@ -163,7 +163,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  	int ret;
  
  	memcpy(entry.mc.key.mac_addr, addr, ETH_ALEN);
-@@ -2529,7 +2491,7 @@
+@@ -2551,7 +2513,7 @@ rtl8372n_port_mdb_del(struct dsa_switch
  	struct rtl837x_lut_entry entry = {0};
  	struct realtek_priv *priv = ds->priv;
  	const u8 *addr = mdb->addr;
@@ -172,15 +172,48 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  	int ret;
  
  	dev_dbg(priv->dev, "[%s]:mac:%pM port:%d vid:%04d\n",
-@@ -3377,7 +3339,10 @@
+@@ -3299,6 +3261,35 @@ static int rtl8373n_setup_phys(struct re
+ 	return ret;
+ }
+ 
++/* Learn hosts behind other RTL837x trees via the CPU. The peer may
++ * not have probed yet, so use the DSA tree IDs on this MDIO bus.
++ */
++static bool rtl837x_has_peer_tree(struct dsa_switch *ds)
++{
++	struct device *dev = ds->dev;
++	struct device_node *bus __free(device_node) = of_get_parent(dev->of_node);
++	u32 member[2];
++
++	if (!bus || !dev->driver || !dev->driver->of_match_table)
++		return false;
++
++	for_each_available_child_of_node_scoped(bus, peer) {
++		if (peer == dev->of_node ||
++		    !of_match_node(dev->driver->of_match_table, peer))
++			continue;
++
++		/* DSA treats a missing dsa,member as tree 0, switch 0. */
++		member[0] = 0;
++		if (of_property_present(peer, "dsa,member") &&
++		    of_property_read_u32_array(peer, "dsa,member", member, 2))
++			continue;
++		if (member[0] != ds->dst->index)
++			return true;
++	}
++
++	return false;
++}
++
+ static int rtl8372n_setup(struct dsa_switch *ds)
+ {
+ 	struct realtek_priv *priv = ds->priv;
+@@ -3421,7 +3412,7 @@ static int rtl8372n_setup(struct dsa_swi
  	}
  
  	ds->fdb_isolation = true;
 -	ds->assisted_learning_on_cpu_port = true;
-+	/* Each switch on these boards is a separate DSA tree. */
-+	ds->assisted_learning_on_cpu_port =
-+		of_machine_is_compatible("xiaomi,be3600-pro-wired-p8") ||
-+		of_machine_is_compatible("ruijie,rg-eg310mg-p");
++	ds->assisted_learning_on_cpu_port = rtl837x_has_peer_tree(ds);
  
  	// Reset vlan table
  	ret = rtl837x_reg_bits_write(priv, RTL837X_VLAN_CTRL_REG,

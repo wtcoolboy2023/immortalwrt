@@ -3,6 +3,7 @@
 import { readfile, writefile, realpath, glob, basename, unlink, open, rename } from "fs";
 import { is_equal } from "/usr/share/hostap/common.uc";
 import { freq_to_channel, freq_range_match, usable_channel_blocks, band_capabilities } from "wifi.channels";
+import { indexed_phy_path, radio_layout } from 'wifi.utils';
 let nl = require("nl80211");
 
 let base_file = "/etc/board-base.json";
@@ -14,6 +15,7 @@ if (!base_data)
 let prev_data = readfile(board_file);
 let prev_board_data = prev_data ? json(prev_data) : null;
 let board_data = json(base_data);
+radio_layout(board_data.wlan);
 
 function phy_idx(name) {
 	return +rtrim(readfile(`/sys/class/ieee80211/${name}/device_index`) ??
@@ -26,6 +28,10 @@ function phy_path(name) {
 	devpath = replace(devpath, /^\/sys\/devices\//, "");
 	if (match(devpath, /^platform\/.*\/pci/))
 		devpath = replace(devpath, /^platform\//, "");
+	let slots = board_data.wlan?.defaults?.radio_slots;
+	if (slots && index(slots, devpath + "+1") >= 0)
+		return indexed_phy_path(name, devpath, slots);
+
 	let dev_phys = map(glob(`/sys/class/ieee80211/${name}/device/ieee80211/*`), basename);
 	sort(dev_phys, (a, b) => phy_idx(a) - phy_idx(b));
 
@@ -69,6 +75,8 @@ function wiphy_detect() {
 
 		let name = phy.wiphy_name;
 		let path = phy_path(name);
+		if (!path)
+			continue;
 		let info = {
 			antenna_rx: phy.wiphy_antenna_avail_rx,
 			macaddr: trim(readfile(`/sys/class/ieee80211/${name}/macaddress`)),

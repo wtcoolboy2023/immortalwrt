@@ -108,7 +108,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  
  	hostapd_cleanup_iface_partial(iface);
  	hostapd_config_free(iface->conf);
-@@ -5122,6 +5129,7 @@ void hostapd_switch_color_timeout_handle
+@@ -5114,6 +5121,7 @@ void hostapd_switch_color_timeout_handle
  	struct hostapd_data *hapd = (struct hostapd_data *) eloop_data;
  	os_time_t delta_t;
  	unsigned int b;
@@ -116,7 +116,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  	int i, r;
  
  	 /* CCA can be triggered once the handler constantly receives
-@@ -5138,11 +5146,12 @@ void hostapd_switch_color_timeout_handle
+@@ -5130,11 +5138,12 @@ void hostapd_switch_color_timeout_handle
  	 * hostapd_fill_cca_settings()) and any incidental beacon rebuild
  	 * during the CCA countdown carry the correct Disabled=1 state.
  	 */
@@ -131,7 +131,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  			break;
  
  		r = (r + 1) % HE_OPERATION_BSS_COLOR_MAX;
-@@ -5152,7 +5161,7 @@ void hostapd_switch_color_timeout_handle
+@@ -5144,7 +5153,7 @@ void hostapd_switch_color_timeout_handle
  		/* There are no free colors so turn BSS coloring off */
  		wpa_printf(MSG_INFO,
  			   "No free colors left, turning off BSS coloring");
@@ -140,7 +140,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  		hapd->iface->conf->he_op.he_bss_color = os_random() % 63 + 1;
  		for (b = 0; b < hapd->iface->num_bss; b++)
  			ieee802_11_set_beacon(hapd->iface->bss[b]);
-@@ -5185,6 +5194,132 @@ void hostapd_switch_color_timeout_handle
+@@ -5177,6 +5186,132 @@ void hostapd_switch_color_timeout_handle
  }
  
  
@@ -273,7 +273,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  bool hostapd_is_cca_in_progress(struct hostapd_iface *iface)
  {
  	size_t i;
-@@ -5208,7 +5343,6 @@ void hostapd_switch_color(struct hostapd
+@@ -5200,7 +5335,6 @@ void hostapd_switch_color(struct hostapd
  	if (os_get_reltime(&now))
  		return;
  

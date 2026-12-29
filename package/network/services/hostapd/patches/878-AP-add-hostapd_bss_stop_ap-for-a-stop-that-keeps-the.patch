@@ -58,7 +58,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  int hostapd_add_iface(struct hapd_interfaces *ifaces, char *buf);
 --- a/src/ap/sta_info.c
 +++ b/src/ap/sta_info.c
-@@ -2408,6 +2408,28 @@ void hostapd_free_mld_partner_stas(struc
+@@ -2422,6 +2422,28 @@ void hostapd_free_mld_partner_stas(struc
  		ap_sta_remove_link_sta(hapd, sta);
  	}
  }

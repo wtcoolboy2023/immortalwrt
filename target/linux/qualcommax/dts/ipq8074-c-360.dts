@@ -165,6 +165,7 @@
 		compatible = "jedec,spi-nor";
 		reg = <0>;
 		spi-max-frequency = <50000000>;
+
 		partitions {
 			compatible = "qcom,smem-part";
 			qcom,smem-flash-id = <0>;
@@ -306,6 +307,7 @@
 		reg = <0>;
 		nand-ecc-step-size = <512>;
 		nand-bus-width = <8>;
+
 		partitions {
 			compatible = "qcom,smem-part";
 			qcom,smem-flash-id = <1>;

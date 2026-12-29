@@ -19,7 +19,7 @@
 		led-boot = &led_status_green;
 		led-failsafe = &led_status_red;
 		led-upgrade = &led_status_green;
-		label-mac-device = <&gmac0>;
+		label-mac-device = &gmac0;
 	};
 
 	chosen {
@@ -145,6 +145,7 @@
 };
 
 &qpic_nand {
+	qcom,boot-bch4;
 	pinctrl-0 = <&qpic_pins>;
 	pinctrl-names = "default";
 	status = "okay";

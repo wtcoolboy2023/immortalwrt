@@ -1,12 +1,12 @@
 From: ViKing <viking.yfy@qq.com>
-Date: Fri, 27 Nov 2026 13:57:57 +0800
-Subject: [PATCH] wifi: ath12k: quiesce and release Direct Switch resources
+Date: Sat, 19 Dec 2026 09:40:10 +0800
+Subject: [PATCH] wifi: ath12k: gate HW1 raw RX and quiesce Direct Switch resources
 
 Coordinate Direct Switch startup, shutdown and quarantine before
 releasing shared DMA rings, buffers and group resources.
 
-Keep the final implementation of this responsibility directly; subsequent
-repairs listed below are integrated without intermediate replacements.
+Keep raw RX on the CPU path for QCN9274 HW1. Select this path by
+hardware revision and receive mode during Direct Switch setup.
 
 Previous merged from (906-05-ath12k-quiesce-and-release-Direct-Switch-resources.patch):
   906-05-ath12k-quiesce-and-release-Direct-Switch-resources.patch - wifi: ath12k: quiesce and release Direct Switch resources
@@ -997,7 +997,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  				vp->closing = true;
  				ret = qcom_ppe_ds_vp_route(ds->handle, vp->port, false);
  				for (retry = 0; !ret && retry < 200; retry++) {
-@@ -1310,3 +1379,243 @@ void ath12k_wifi7_ds_vif_remove(struct a
+@@ -1310,3 +1379,244 @@ void ath12k_wifi7_ds_vif_remove(struct a
  	}
  }
  
@@ -1174,10 +1174,11 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
 +	if (dp->ab->hw_rev != ATH12K_HW_QCN9274_HW10 &&
 +	    dp->ab->hw_rev != ATH12K_HW_QCN9274_HW20)
 +		return 0;
-+	/* Unknown HW1 firmware and raw RX keep the ordinary CPU datapath. */
-+	if (dp->ab->hw_rev == ATH12K_HW_QCN9274_HW10 &&
-+	    (!ath12k_wifi7_ds_hw1_compat(dp->ab) ||
-+	     test_bit(ATH12K_FLAG_RAW_MODE, &dp->ab->dev_flags)))
++	/* HW1 source repair requires decapsulated RX frames.
++	 * Leave raw RX on the ordinary CPU datapath.
++	 */
++	if (ath12k_wifi7_ds_hw1_compat(dp->ab) &&
++	    test_bit(ATH12K_FLAG_RAW_MODE, &dp->ab->dev_flags))
 +		return 0;
 +
 +	dp->ds_rx_bidir = true;

@@ -20,6 +20,17 @@ export function wiphy_band(info, band) {
 	return idx >= 0 ? info?.wiphy_bands?.[idx] : null;
 };
 
+export function set_wiphy_country(phy, country) {
+	let idx = readfile(`/sys/class/ieee80211/${phy}/index`);
+	if (idx == null)
+		return false;
+
+	return nl80211.request(nl80211.const.NL80211_CMD_REQ_SET_REG, 0, {
+		wiphy: +idx,
+		reg_alpha2: country
+	});
+};
+
 export function wiphy_country(phy) {
 	let args = {};
 	if (phy != null) {
@@ -47,6 +58,17 @@ function phy_index(phy) {
 function phy_order(phy) {
 	return +(readfile(phy_filename(phy, "device_index")) ??
 		phy_file(phy, "index"));
+}
+
+// Siblings can probe out of order. Use the physical index in both
+// discovery and setup, and only accept slots declared by the board.
+export function indexed_phy_path(phy, path, slots) {
+	let idx = trim(readfile(phy_filename(phy, "device_index")) ?? "");
+	if (!match(idx, /^(0|[1-9][0-9]*)$/))
+		return null;
+
+	let id = idx == "0" ? path : path + "+" + idx;
+	return index(slots, id) >= 0 ? id : null;
 }
 
 function phy_path_match(phy, path) {
@@ -103,6 +125,32 @@ export function json_file_read(path) {
 		warn(`${path}: ${e.message}\n`);
 		return null;
 	}
+}
+
+// Expand board declarations once per detection pass. A WSI group lists
+// its members in link order. Each member keeps a slot even when absent.
+export function radio_layout(wlan) {
+	if (!wlan?.wl0)
+		return;
+
+	let group = wlan.wl0.mlo;
+	let first = wlan.wl0;
+	let slots = [];
+	for (let i = 0; group ? i < length(first.path) : wlan['wl' + i]; i++) {
+		let key = 'wl' + i;
+		let entry = group ? { ...first, path: first.path[i] } : wlan[key];
+		if (entry.path_only) {
+			push(slots, entry.path);
+			delete wlan[key];
+		} else {
+			push(slots, key);
+			wlan[key] = entry;
+		}
+	}
+	wlan.defaults ??= {};
+	wlan.defaults.radio_slots = slots;
+	if (group)
+		wlan.defaults.radio_group = true;
 }
 
 export function board_wlan() {
@@ -176,10 +224,49 @@ function find_phy_by_name(phys, name, rename) {
 	return index(phys, name) < 0 ? null : name;
 }
 
-export function find_phy(config, rename) {
+// Resolve a logical group member against the current wiphy inventory.
+// Only a shared wiphy accepts a radio mask. Separate wiphys have their
+// own paths and use the whole device.
+export function resolve_radio(config, rename) {
 	let phys = lsdir("/sys/class/ieee80211") ?? [];
+	let radio = config.radio;
 
-	return find_phy_by_path(phys, config.path) ??
-	       find_phy_by_macaddr(phys, config.macaddr) ??
-	       find_phy_by_name(phys, config.phy, rename);
+	let wlan = board_wlan();
+	let slots = wlan?.defaults?.radio_slots;
+	let id = config.path || config.phy;
+	if (slots && id) {
+		if (index(slots, id) < 0)
+			return {};
+		if (wlan.defaults.radio_group && id == slots[0] && radio != null && +radio >= 0) {
+			let root = config.path
+				? filter(values(wlan), entry => entry.path == id)[0]
+				: wlan[id];
+			if (!slots[+radio])
+				return {};
+			if (!length(root?.info?.radios)) {
+				id = slots[+radio];
+				radio = -1;
+			}
+		}
+
+		if (config.phy)
+			return { phy: find_phy_by_name(phys, id, rename), radio };
+
+		let path = split(id, "+")[0];
+		if (index(slots, path + "+1") >= 0) {
+			let phy = filter(phys, p => phy_path_match(p, path) &&
+				indexed_phy_path(p, path, slots) == id)[0];
+			return { phy, radio };
+		}
+		return { phy: filter(phys, p => phy_path_match(p, id))[0], radio };
+	}
+
+	let phy = find_phy_by_path(phys, config.path) ??
+	          find_phy_by_macaddr(phys, config.macaddr) ??
+	          find_phy_by_name(phys, config.phy, rename);
+	return { phy, radio };
+};
+
+export function find_phy(config, rename) {
+	return resolve_radio(config, rename).phy;
 };

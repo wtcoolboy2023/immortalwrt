@@ -1,4 +1,5 @@
 From: ViKing <viking.yfy@qq.com>
+Date: Sun, 13 Dec 2026 22:37:48 +0800
 Subject: [PATCH] mtd: parsers: qcomsmem: support multiple flash devices
 
 Qualcomm SMEM partition entries contain a which_flash selector in the last
@@ -14,6 +15,9 @@ compatibility with existing boards.
 This allows a single Qualcomm SMEM/MIBIB partition table to describe
 layouts such as SPI NOR plus QPIC NAND without relying on bootloader DT
 fixups.
+
+Refresh against Linux 6.18.66 and retain the 64-bit partition offset
+and size calculations.
 
 Signed-off-by: ViKing <viking.yfy@qq.com>
 ---
@@ -169,10 +173,10 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
 @@ -144,11 +183,12 @@ static int parse_qcomsmem_part(struct mt
  
  		parts[j].name = name;
- 		parts[j].offset = le32_to_cpu(pentry->offset) * mtd->erasesize;
+ 		parts[j].offset = (u64)le32_to_cpu(pentry->offset) * mtd->erasesize;
 -		parts[j].mask_flags = pentry->attr;
 +		parts[j].mask_flags = pentry->attr1;
- 		parts[j].size = le32_to_cpu(pentry->length) * mtd->erasesize;
+ 		parts[j].size = (u64)le32_to_cpu(pentry->length) * mtd->erasesize;
 -		pr_debug("%d: %s offs=0x%08x size=0x%08x attr:0x%08x\n",
 +		pr_debug("%d: %s offs=0x%08x size=0x%08x attr:0x%02x flash:%u\n",
  			 i, pentry->name, le32_to_cpu(pentry->offset),

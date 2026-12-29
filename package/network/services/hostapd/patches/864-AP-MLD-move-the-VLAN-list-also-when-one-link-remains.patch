@@ -67,7 +67,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  }
  #endif /* CONFIG_IEEE80211BE */
  
-@@ -6917,16 +6918,9 @@ int hostapd_mld_remove_link(struct hosta
+@@ -6909,16 +6910,9 @@ int hostapd_mld_remove_link(struct hosta
  	if (dl_list_empty(&mld->links)) {
  		mld->fbss = NULL;
  	} else {

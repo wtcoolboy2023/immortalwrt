@@ -500,7 +500,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  	os_free(sta);
  }
  
-@@ -1901,6 +1912,8 @@ void ap_sta_set_authorized_event(struct
+@@ -1915,6 +1926,8 @@ void ap_sta_set_authorized_event(struct
  #endif /* CONFIG_P2P */
  	const u8 *ip_ptr = NULL;
  

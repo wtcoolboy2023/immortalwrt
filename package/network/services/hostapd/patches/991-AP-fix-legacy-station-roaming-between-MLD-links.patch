@@ -109,7 +109,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  	sta->wpa_sm = sm;
  	if (res < 0)
  		return -1;
-@@ -2412,10 +2451,14 @@ void ap_sta_link_event(struct hostapd_da
+@@ -2426,10 +2465,14 @@ void ap_sta_link_event(struct hostapd_da
  
  
  static void ap_sta_remove_link_sta(struct hostapd_data *hapd,
@@ -125,7 +125,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  	for_each_mld_link(tmp_hapd, hapd) {
  		struct sta_info *tmp_sta;
  
-@@ -2428,8 +2471,13 @@ static void ap_sta_remove_link_sta(struc
+@@ -2442,8 +2485,13 @@ static void ap_sta_remove_link_sta(struc
  			    !ether_addr_equal(tmp_sta->addr, sta->addr))
  				continue;
  
@@ -141,7 +141,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  		}
  	}
  }
-@@ -2446,7 +2494,7 @@ void hostapd_free_mld_partner_stas(struc
+@@ -2460,7 +2508,7 @@ void hostapd_free_mld_partner_stas(struc
  		    sta->mld_assoc_link_id != hapd->mld_link_id)
  			continue;
  
@@ -150,7 +150,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  	}
  }
  
-@@ -2484,7 +2532,7 @@ void ap_free_sta_all_links(struct hostap
+@@ -2498,7 +2546,7 @@ void ap_free_sta_all_links(struct hostap
  
  	assoc_sta = hostapd_ml_get_assoc_sta(hapd, sta, &assoc_hapd);
  	if (assoc_sta) {
@@ -159,7 +159,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  		hapd = assoc_hapd;
  		sta = assoc_sta;
  	}
-@@ -2493,7 +2541,8 @@ void ap_free_sta_all_links(struct hostap
+@@ -2507,7 +2555,8 @@ void ap_free_sta_all_links(struct hostap
  }
  
  
@@ -169,7 +169,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  {
  	const u8 *mld_link_addr = NULL;
  	bool mld_link_sta = false, epp_sta = false;
-@@ -2511,18 +2560,15 @@ int ap_sta_re_add(struct hostapd_data *h
+@@ -2525,18 +2574,15 @@ int ap_sta_re_add(struct hostapd_data *h
  	 */
  
  #ifdef CONFIG_IEEE80211BE
@@ -191,7 +191,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  	}
  #endif /* CONFIG_IEEE80211BE */
  
-@@ -2544,6 +2590,7 @@ int ap_sta_re_add(struct hostapd_data *h
+@@ -2558,6 +2604,7 @@ int ap_sta_re_add(struct hostapd_data *h
  	}
  
  	sta->added_unassoc = 1;

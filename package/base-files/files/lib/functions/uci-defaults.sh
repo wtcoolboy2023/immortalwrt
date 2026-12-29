@@ -26,7 +26,8 @@ json_select_object() {
 }
 
 ucidef_set_interface() {
-	local network=$1; shift
+	local network=$1 role device names ports
+	shift
 
 	[ -z "$network" ] && return
 
@@ -48,15 +49,35 @@ ucidef_set_interface() {
 		}
 	done
 
+	json_get_var role role
 	if ! json_is_a protocol string; then
-		case "$network" in
+		case "${role:-$network}" in
 			lan) json_add_string protocol static ;;
 			wan) json_add_string protocol dhcp ;;
 			*) json_add_string protocol none ;;
 		esac
 	fi
 
+	[ "$role" = wan ] && json_get_var device device
 	json_select ..
+	# Logical uplinks can share a port. Only the physical inventory
+	# exposed to rpcd and LuCI should collapse those devices.
+	if [ "$role" = wan ] && [ "$network" != wan ] && [ -n "$device" ]; then
+		json_select_object wan
+		json_get_values names interfaces
+		if ! list_contains names "$network"; then
+			json_select_array interfaces
+			json_add_string "" "$network"
+			json_close_array
+			json_get_values ports ports
+			if ! list_contains ports "$device"; then
+				json_select_array ports
+				json_add_string "" "$device"
+				json_close_array
+			fi
+		fi
+		json_select ..
+	fi
 	json_select ..
 }
 
@@ -83,15 +104,35 @@ ucidef_set_interface_lan() {
 }
 
 ucidef_set_interface_wan() {
-	ucidef_set_interface "wan" device "$1" protocol "${2:-dhcp}"
+	local name="${3:-wan}"
+	if [ "$name" = wan ]; then
+		ucidef_set_interface wan device "$1" protocol "${2:-dhcp}"
+	else
+		case "$name" in lan|*[!a-zA-Z0-9_]*) return 1;; esac
+		case "$1" in ''|*' '*) return 1;; esac
+		ucidef_set_interface "$name" role wan device "$1" protocol "${2:-dhcp}" metric "$4"
+	fi
 }
 
+# Separate arguments request independent WANs. One quoted list is a bridge.
 ucidef_set_interfaces_lan_wan() {
-	local lan_if="$1"
-	local wan_if="$2"
+	local index=0 port seen
+	ucidef_set_interface_lan "$1"
+	if [ "$#" -le 2 ]; then
+		ucidef_set_interface_wan "$2"
+		return
+	fi
 
-	ucidef_set_interface_lan "$lan_if"
-	ucidef_set_interface_wan "$wan_if"
+	shift
+	for port in "$@"; do
+		case "$port" in ''|*' '*) return 1;; esac
+		list_contains seen "$port" && return 1
+		seen="$seen $port"
+	done
+	for port in "$@"; do
+		ucidef_set_interface_wan "$port" dhcp "wan$index" "$(((index + 1) * 10))" || return 1
+		index=$((index + 1))
+	done
 }
 
 ucidef_set_bridge_device() {
@@ -133,6 +174,15 @@ ucidef_set_network_device_gro() {
 
 ucidef_set_network_device_conduit() {
 	_ucidef_set_network_device_common $1 conduit $2
+}
+
+# netifd reads the default as a JSON boolean
+ucidef_set_network_device_pse() {
+	json_select_object "network_device"
+	json_select_object "${1}"
+	json_add_boolean pse "${2}"
+	json_select ..
+	json_select ..
 }
 
 _ucidef_add_switch_port() {
@@ -812,6 +862,7 @@ ucidef_add_wlan() {
 	fi
 
 	json_add_fields "$@"
+	[ "${ucidef_wlan_path_only:-0}" = 1 ] && json_add_int path_only 1
 	json_select ..
 	json_select ..
 

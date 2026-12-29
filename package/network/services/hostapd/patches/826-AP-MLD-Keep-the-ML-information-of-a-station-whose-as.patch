@@ -57,7 +57,7 @@ Signed-off-by: ViKing <viking.yfy@qq.com>
  
 --- a/src/ap/sta_info.c
 +++ b/src/ap/sta_info.c
-@@ -2398,6 +2398,19 @@ void ap_sta_free_sta_profile(struct mld_
+@@ -2412,6 +2412,19 @@ void ap_sta_free_sta_profile(struct mld_
  		info->links[i].resp_sta_profile = NULL;
  	}
  }

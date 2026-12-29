@@ -128,6 +128,7 @@ struct nss_flow_entry {
 	u8 retire_attempts;
 	int retire_errno;
 	bool bridged;
+	bool cascaded;
 	bool learned;	/* bridge learner, rather than a flowtable, owns it */
 	struct nss_flow_pppoe *pppoe;
 	enum flow_offload_tuple_dir pppoe_dir;	/* the side that is PPPoE */
@@ -161,14 +162,12 @@ static DECLARE_DELAYED_WORK(nss_flow_retire_worker, nss_flow_retire_work);
  */
 static DEFINE_HASHTABLE(nss_flow_sync_table, 10);
 static DEFINE_SPINLOCK(nss_flow_sync_lock);
-/* Capacity is per address family and only grows after firmware ACKs.
+/* No connection tables exist until the core has configured both families.
  * Admission stops firmware LRU eviction cycling active connections through
  * the serialized command ring while new flows can use software forwarding.
  */
 #define NSS_FLOW_BASE_CONN	1024
-static u32 nss_flow_limit[2] = {
-	NSS_FLOW_BASE_CONN, NSS_FLOW_BASE_CONN,
-};
+static u32 nss_flow_limit[2];
 
 static u32 nss_flow_table_bytes[2];
 static u16 nss_flow_sweep_index[2];
@@ -260,28 +259,20 @@ int nss_flow_configure(struct nss_core *core)
 	    strcmp(core->fw->name, "11.4"))
 		return -EOPNOTSUPP;
 	if (count == NSS_FLOW_BASE_CONN) {
-		/* Both firmware lines already own their native 1024-entry tables. */
-		scoped_guard(spinlock_bh, &nss_flow_sync_lock) {
-			for (i = 0; i < ARRAY_SIZE(nss_flow_limit); i++) {
-				nss_flow_limit[i] = count;
-				nss_flow_table_bytes[i] = 0;
-			}
-		}
 		dev_info(core->dev, "using native connection tables: %u per family\n",
 			 count);
-		return 0;
-	}
-
-	scoped_guard(spinlock_bh, &nss_flow_sync_lock)
-		memset(nss_flow_limit, 0, sizeof(nss_flow_limit));
-	for (i = 0; i < ARRAY_SIZE(nss_flow_limit); i++) {
-		ret = nss_flow_configure_family(core, i, count, &bytes[i]);
-		if (ret) {
-			dev_err(core->dev, "IPv%u connection capacity %u failed: %d; stopping core\n",
-				i ? 6 : 4, count, ret);
-			return ret;
+	} else {
+		for (i = 0; i < ARRAY_SIZE(bytes); i++) {
+			ret = nss_flow_configure_family(core, i, count, &bytes[i]);
+			if (ret) {
+				dev_err(core->dev, "IPv%u connection capacity %u failed: %d\n",
+					i ? 6 : 4, count, ret);
+				return ret;
+			}
 		}
 	}
+
+	/* Publish one complete profile. Native tables need no host memory. */
 	scoped_guard(spinlock_bh, &nss_flow_sync_lock) {
 		for (i = 0; i < ARRAY_SIZE(nss_flow_limit); i++) {
 			nss_flow_limit[i] = count;
@@ -457,7 +448,7 @@ static int nss_flow_reject_at(enum nss_flow_reject why, int ret,
 void nss_flow_bind(struct nss_core *core)
 {
 	guard(mutex)(&nss_flow_lock);
-	nss_flow_core = core;
+	WRITE_ONCE(nss_flow_core, core);
 }
 
 /* The connection an offer belongs to.
@@ -787,9 +778,32 @@ static bool nss_flow_is_wireless(int ifindex)
 /* A connection this firmware may carry has a station or a redirected device
  * at one end; between two switch ports the switch carries it.
  */
-bool nss_flow_is_ours(int ifindex)
+static bool nss_flow_is_ours(int ifindex)
 {
 	return nss_flow_is_wireless(ifindex) || nss_redir_bound(ifindex);
+}
+
+/* PPE queries this under RCU. A flowtable offers the directions separately
+ * and engines can see the same offer in either order. Keep candidates on
+ * the normal host/NSS path until both directions have a firmware ACK.
+ */
+enum qca_ppe_fw_flow nss_flow_takes(struct flow_cls_offload *f)
+{
+	struct flow_offload *flow = nss_flow_of(f->cookie);
+	unsigned long key = (unsigned long)flow;
+	struct nss_core *core = READ_ONCE(nss_flow_core);
+	struct nss_flow_entry *entry;
+
+	entry = rhashtable_lookup(&nss_flow_table, &key, nss_flow_ht_params);
+	if (entry || nss_flow_is_ours(flow->tuplehash[0].tuple.iifidx) ||
+	    nss_flow_is_ours(flow->tuplehash[1].tuple.iifidx)) {
+		if (core && READ_ONCE(core->running) && entry &&
+		    READ_ONCE(entry->installed))
+			return QCA_PPE_FW_FLOW_INSTALLED;
+		return QCA_PPE_FW_FLOW_CANDIDATE;
+	}
+
+	return QCA_PPE_FW_FLOW_NONE;
 }
 
 /* Everything the firmware is told about one direction, out of that
@@ -1496,10 +1510,6 @@ static int nss_flow_withdraw(struct nss_core *core, struct nss_flow_entry *e)
 
 	if (!READ_ONCE(e->installed) && !e->pending)
 		return 0;
-	/* Do not wait out the same lost command for every retiring rule. */
-	if (READ_ONCE(core->msg.lost) && !completion_done(&core->msg.done))
-		return -EAGAIN;
-
 	if (e->v6) {
 		struct {
 			struct nss_cmn_msg cm;
@@ -1569,6 +1579,13 @@ static void nss_flow_forget(struct nss_core *core, struct nss_flow_entry *e)
 
 	if (ret) {
 		nss_flow_retire(e, ret);
+		/* DSA can immediately reuse a bridge VID. An unconfirmed
+		 * delete must not leave a rule running under its new owner.
+		 */
+		if (e->cascaded) {
+			nss_flow_retire_halts++;
+			nss_core_fault(core);
+		}
 		return;
 	}
 	rhashtable_remove_fast(&nss_flow_table, &e->node, nss_flow_ht_params);
@@ -2152,7 +2169,7 @@ static int nss_flow_block_cb(enum tc_setup_type type, void *type_data,
 	guard(mutex)(&nss_flow_lock);
 
 	core = nss_flow_core;
-	if (!core || !core->running)
+	if (!core || !READ_ONCE(core->online))
 		return -EOPNOTSUPP;
 
 	switch (f->command) {
@@ -2323,6 +2340,7 @@ int nss_flow_br_add(struct nf_conn *ct, const struct nss_flow_br_dir *dir,
 	INIT_LIST_HEAD(&e->retire_node);
 	e->bridged = true;
 	e->learned = true;
+	e->cascaded = dir[0].cascaded || dir[1].cascaded;
 	e->protocol = nf_ct_protonum(ct);
 	e->v6 = nf_ct_l3num(ct) == NFPROTO_IPV6;
 	e->priority = priority;
@@ -2451,8 +2469,7 @@ void nss_flow_print(struct seq_file *s)
 			   p->refused, p->deferred, jiffies_to_msecs(remaining));
 	}
 	seq_printf(s, "capacity requested %u table_bytes IPv4 %u IPv6 %u\n",
-		   nss_connections_per_family(), nss_flow_table_bytes[0],
-		   nss_flow_table_bytes[1]);
+		   nss_flow_limit[0], nss_flow_table_bytes[0], nss_flow_table_bytes[1]);
 	seq_printf(s, "retirement pending_create %u/%u retiring %u/%u errors %llu recovered %llu core_resets %llu\n",
 		   READ_ONCE(nss_flow_pending[0]), READ_ONCE(nss_flow_pending[1]),
 		   nss_flow_retiring[0], nss_flow_retiring[1],
@@ -2517,30 +2534,23 @@ void nss_flow_print(struct seq_file *s)
 	rhashtable_walk_exit(&iter);
 }
 
-/* One installed rule is one bidirectional connection. No tuple formatting
- * or firmware transaction is needed by periodic status readers.
+/* Count the same rules as admission, including a pending withdrawal until
+ * the firmware confirms it. Status polling never walks the cookie table.
  */
 ssize_t nss_flow_summary(char *buf)
 {
-	struct rhashtable_iter iter;
-	struct nss_flow_entry *e;
-	unsigned int v4 = 0, v6 = 0;
+	u32 v4, v6, limit;
 
 	guard(mutex)(&nss_flow_lock);
-	rhashtable_walk_enter(&nss_flow_table, &iter);
-	rhashtable_walk_start(&iter);
-	while ((e = rhashtable_walk_next(&iter))) {
-		if (IS_ERR(e) || !e->installed)
-			continue;
-		if (e->v6)
-			v6++;
-		else
-			v4++;
+	if (!nss_flow_core || !READ_ONCE(nss_flow_core->online))
+		return sysfs_emit(buf, "0 0 0 0\n");
+
+	scoped_guard(spinlock_bh, &nss_flow_sync_lock) {
+		v4 = nss_flow_installed[0];
+		v6 = nss_flow_installed[1];
+		limit = nss_flow_limit[0] + nss_flow_limit[1];
 	}
-	rhashtable_walk_stop(&iter);
-	rhashtable_walk_exit(&iter);
-	return sysfs_emit(buf, "%u %u %u %u\n", v4, v6, v4 + v6,
-			  READ_ONCE(nss_flow_limit[0]) + READ_ONCE(nss_flow_limit[1]));
+	return sysfs_emit(buf, "%u %u %u %u\n", v4, v6, v4 + v6, limit);
 }
 
 /* Halting a core takes every rule it held with it, so the entries only
@@ -2580,8 +2590,7 @@ void nss_flow_flush(void)
 		memset(nss_flow_pending, 0, sizeof(nss_flow_pending));
 		memset(&nss_flow_buffers, 0, sizeof(nss_flow_buffers));
 		memset(nss_flow_table_bytes, 0, sizeof(nss_flow_table_bytes));
-		nss_flow_limit[0] = NSS_FLOW_BASE_CONN;
-		nss_flow_limit[1] = NSS_FLOW_BASE_CONN;
+		memset(nss_flow_limit, 0, sizeof(nss_flow_limit));
 	}
 }
 

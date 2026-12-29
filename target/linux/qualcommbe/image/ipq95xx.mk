@@ -18,9 +18,8 @@ define Device/arista_c-460
 	$(call Device/EmmcImage)
 	DEVICE_VENDOR := Arista
 	DEVICE_MODEL := C-460
-	DEVICE_DTS := ipq9574-arista-c-460
-	SOC := ipq9574
-	DEVICE_PACKAGES := arista-gnss arista-platform ipq-wifi-arista_c-460 \
+	SOC := ipq9570
+	DEVICE_PACKAGES := airscan luci-app-airscan arista-gnss arista-platform ipq-wifi-arista_c-460 \
 		kmod-ath11k-pci kmod-gpio-pca953x kmod-phy-realtek kmod-rtc-pcf85363 \
 		kmod-tpm-tis-spi kmod-usb-storage rtl826x-firmware bluetooth-uart \
 		ath11k-firmware-qcn9074-ddwrt arista-led
@@ -36,6 +35,10 @@ define Device/askey_sbe1v1k
 	DEVICE_ALT0_MODEL := RTQ7300T
 	DEVICE_ALT1_VENDOR := Spectrum
 	DEVICE_ALT1_MODEL := SBE1V1K
+	DEVICE_ALT2_VENDOR := Askey
+	DEVICE_ALT2_MODEL := EBE1V1K
+	DEVICE_ALT3_VENDOR := Spectrum
+	DEVICE_ALT3_MODEL := EBE1V1K
 	DEVICE_DTS_CONFIG := config@rtq7300t-rev0
 	KERNEL_LOADADDR := 0x42200000
 	SOC := ipq9570
@@ -43,6 +46,66 @@ define Device/askey_sbe1v1k
 		kmod-hwmon-pwmfan kmod-leds-pwm kmod-phy-realtek rtl826x-firmware
 endef
 TARGET_DEVICES += askey_sbe1v1k
+
+define Device/jiorouter_ax6000-jidu6j11-common
+	$(call Device/FitImage)
+	$(call Device/UbiFit)
+	DEVICE_VENDOR := JioRouter
+	DEVICE_MODEL := AX6000
+	SOC := ipq9554
+	BLOCKSIZE := 128k
+	PAGESIZE := 2048
+	DEVICE_PACKAGES := kmod-ath11k-ahb kmod-ath11k-pci \
+		ath11k-firmware-ipq9574 ath11k-firmware-qcn9074
+endef
+
+define Device/jiorouter_ax6000-jidu6111
+	$(call Device/jiorouter_ax6000-jidu6j11-common)
+	DEVICE_VARIANT := JIDU6111
+	DEVICE_DTS := ipq9554-jiorouter-ax6000-jidu6111
+	DEVICE_PACKAGES += ipq-wifi-jiorouter_ax6000-jidu6111
+endef
+TARGET_DEVICES += jiorouter_ax6000-jidu6111
+
+define Device/jiorouter_ax6000-jidu6411
+	$(call Device/jiorouter_ax6000-jidu6j11-common)
+	DEVICE_VARIANT := JIDU6411
+	DEVICE_DTS := ipq9554-jiorouter-ax6000-jidu6411
+	DEVICE_PACKAGES += ipq-wifi-jiorouter_ax6000-jidu6411
+endef
+TARGET_DEVICES += jiorouter_ax6000-jidu6411
+
+define Device/jiorouter_ax6000-jidu6611
+	$(call Device/jiorouter_ax6000-jidu6j11-common)
+	DEVICE_VARIANT := JIDU6611
+	DEVICE_DTS := ipq9554-jiorouter-ax6000-jidu6611
+	DEVICE_PACKAGES += ipq-wifi-jiorouter_ax6000-jidu6611
+endef
+TARGET_DEVICES += jiorouter_ax6000-jidu6611
+
+define Device/jiorouter_ax6000-jidu6711
+	$(call Device/jiorouter_ax6000-jidu6j11-common)
+	DEVICE_VARIANT := JIDU6711
+	DEVICE_DTS := ipq9554-jiorouter-ax6000-jidu6711
+	DEVICE_PACKAGES += ipq-wifi-jiorouter_ax6000-jidu6711
+endef
+TARGET_DEVICES += jiorouter_ax6000-jidu6711
+
+define Device/jiorouter_ax6000-jidu6811
+	$(call Device/jiorouter_ax6000-jidu6j11-common)
+	DEVICE_VARIANT := JIDU6811
+	DEVICE_DTS := ipq9554-jiorouter-ax6000-jidu6811
+	DEVICE_PACKAGES += ipq-wifi-jiorouter_ax6000-jidu6811
+endef
+TARGET_DEVICES += jiorouter_ax6000-jidu6811
+
+define Device/jiorouter_ax6000-jidu6911
+	$(call Device/jiorouter_ax6000-jidu6j11-common)
+	DEVICE_VARIANT := JIDU6911
+	DEVICE_DTS := ipq9554-jiorouter-ax6000-jidu6911
+	DEVICE_PACKAGES += ipq-wifi-jiorouter_ax6000-jidu6911
+endef
+TARGET_DEVICES += jiorouter_ax6000-jidu6911
 
 define Device/linksys_ln6001
 	$(call Device/FitImage)

@@ -48,22 +48,6 @@ endef
 $(eval $(call KernelPackage,crypto-aead))
 
 
-define KernelPackage/crypto-arc4
-  TITLE:=ARC4 cipher CryptoAPI module
-  DEPENDS:=+kmod-crypto-user
-  KCONFIG:= \
-	  CONFIG_CRYPTO_ARC4 \
-	  CONFIG_CRYPTO_USER_API_ENABLE_OBSOLETE=y
-  FILES:= \
-	  $(LINUX_DIR)/crypto/arc4.ko \
-	  $(LINUX_DIR)/lib/crypto/libarc4.ko
-  AUTOLOAD:=$(call AutoLoad,09,arc4)
-  $(call AddDepends/crypto)
-endef
-
-$(eval $(call KernelPackage,crypto-arc4))
-
-
 define KernelPackage/crypto-authenc
   TITLE:=Combined mode wrapper for IPsec
   DEPENDS:=+kmod-crypto-manager +kmod-crypto-null
@@ -119,6 +103,7 @@ define KernelPackage/crypto-ccm/aarch64-ce
 endef
 
 KernelPackage/crypto-ccm/qualcommax=$(KernelPackage/crypto-ccm/aarch64-ce)
+KernelPackage/crypto-ccm/qualcommbe=$(KernelPackage/crypto-ccm/aarch64-ce)
 
 $(eval $(call KernelPackage,crypto-ccm))
 
@@ -195,6 +180,7 @@ define KernelPackage/crypto-ctr/aarch64-ce
 endef
 
 KernelPackage/crypto-ctr/qualcommax=$(KernelPackage/crypto-ctr/aarch64-ce)
+KernelPackage/crypto-ctr/qualcommbe=$(KernelPackage/crypto-ctr/aarch64-ce)
 
 $(eval $(call KernelPackage,crypto-ctr))
 
@@ -371,6 +357,7 @@ define KernelPackage/crypto-ghash/aarch64-ce
 endef
 
 KernelPackage/crypto-ghash/qualcommax=$(KernelPackage/crypto-ghash/aarch64-ce)
+KernelPackage/crypto-ghash/qualcommbe=$(KernelPackage/crypto-ghash/aarch64-ce)
 
 $(eval $(call KernelPackage,crypto-ghash))
 
@@ -549,6 +536,58 @@ define KernelPackage/crypto-hw-talitos
 endef
 
 $(eval $(call KernelPackage,crypto-hw-talitos))
+
+
+define KernelPackage/crypto-hw-caam
+  TITLE:=Freescale CAAM (SEC 4.x) crypto driver
+  DEPENDS:=@(TARGET_mpc85xx||TARGET_layerscape) +kmod-crypto-manager \
+	+kmod-crypto-hash +kmod-crypto-authenc +kmod-crypto-des \
+	+kmod-crypto-engine +kmod-crypto-xts +kmod-random-core
+  KCONFIG:= \
+	CONFIG_CRYPTO_HW=y \
+	CONFIG_CRYPTO_DEV_FSL_CAAM \
+	CONFIG_CRYPTO_DEV_FSL_CAAM_DEBUG=n \
+	CONFIG_CRYPTO_DEV_FSL_CAAM_JR \
+	CONFIG_CRYPTO_DEV_FSL_CAAM_RINGSIZE=9 \
+	CONFIG_CRYPTO_DEV_FSL_CAAM_INTC=n \
+	CONFIG_CRYPTO_DEV_FSL_CAAM_CRYPTO_API=y \
+	CONFIG_CRYPTO_DEV_FSL_CAAM_AHASH_API=y \
+	CONFIG_CRYPTO_DEV_FSL_CAAM_PKC_API=y \
+	CONFIG_CRYPTO_DEV_FSL_CAAM_RNG_API=y \
+	CONFIG_CRYPTO_DEV_FSL_CAAM_RNG_TEST=n \
+	CONFIG_CRYPTO_DEV_FSL_CAAM_PRNG_API=n
+  FILES:= \
+	$(LINUX_DIR)/drivers/crypto/caam/caam.ko \
+	$(LINUX_DIR)/drivers/crypto/caam/caam_jr.ko \
+	$(LINUX_DIR)/drivers/crypto/caam/caamalg_desc.ko \
+	$(LINUX_DIR)/drivers/crypto/caam/caamhash_desc.ko \
+	$(LINUX_DIR)/drivers/crypto/caam/error.ko
+  AUTOLOAD:=$(call AutoLoad,09,error caam caamalg_desc caamhash_desc caam_jr,1)
+  $(call AddDepends/crypto)
+endef
+
+define KernelPackage/crypto-hw-caam/description
+  Freescale's Cryptographic Accelerator and Assurance Module (CAAM/SEC4),
+  found on P1010 and other QorIQ SoCs.
+endef
+
+$(eval $(call KernelPackage,crypto-hw-caam))
+
+
+define KernelPackage/crypto-aes-ppc-spe
+  TITLE:=AES cipher (PPC SPE)
+  DEPENDS:=@TARGET_mpc85xx +kmod-crypto-manager
+  KCONFIG:=CONFIG_CRYPTO_AES_PPC_SPE
+  FILES:=$(LINUX_DIR)/arch/powerpc/crypto/aes-ppc-spe.ko
+  AUTOLOAD:=$(call AutoLoad,09,aes-ppc-spe)
+  $(call AddDepends/crypto)
+endef
+
+define KernelPackage/crypto-aes-ppc-spe/description
+  AES implementation using the Signal Processing Engine found on e500 CPUs.
+endef
+
+$(eval $(call KernelPackage,crypto-aes-ppc-spe))
 
 define KernelPackage/crypto-hw-eip93
   TITLE:=MTK EIP93 crypto module
@@ -875,23 +914,11 @@ $(eval $(call KernelPackage,crypto-test))
 
 
 define KernelPackage/crypto-user
-  TITLE:=CryptoAPI userspace interface
+  TITLE:=CryptoAPI userspace configuration interface
   DEPENDS:=+kmod-crypto-hash +kmod-crypto-manager +kmod-crypto-rng
-  KCONFIG:= \
-	CONFIG_CRYPTO_USER \
-	CONFIG_CRYPTO_USER_API \
-	CONFIG_CRYPTO_USER_API_AEAD \
-	CONFIG_CRYPTO_USER_API_HASH \
-	CONFIG_CRYPTO_USER_API_RNG \
-	CONFIG_CRYPTO_USER_API_SKCIPHER
-  FILES:= \
-	$(LINUX_DIR)/crypto/af_alg.ko \
-	$(LINUX_DIR)/crypto/algif_aead.ko \
-	$(LINUX_DIR)/crypto/algif_hash.ko \
-	$(LINUX_DIR)/crypto/algif_rng.ko \
-	$(LINUX_DIR)/crypto/algif_skcipher.ko \
-	$(LINUX_DIR)/crypto/crypto_user.ko
-  AUTOLOAD:=$(call AutoLoad,09,af_alg algif_aead algif_hash algif_rng algif_skcipher crypto_user)
+  KCONFIG:=CONFIG_CRYPTO_USER
+  FILES:=$(LINUX_DIR)/crypto/crypto_user.ko
+  AUTOLOAD:=$(call AutoLoad,09,crypto_user)
   $(call AddDepends/crypto)
 endef
 

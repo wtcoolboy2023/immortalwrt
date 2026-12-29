@@ -89,19 +89,17 @@ config-$(call config_package,ar5523) += AR5523
 config-$(call config_package,wil6210) += WIL6210
 
 define KernelPackage/ath/config
-  if PACKAGE_kmod-ath
 	config ATH_USER_REGD
-		bool "Force Atheros drivers to respect the user's regdomain settings"
+		bool "Allow Atheros drivers to process user regulatory hints"
+		depends on PACKAGE_kmod-ath || PACKAGE_kmod-ath11k
 		default y
 		help
-		  Atheros' idea of regulatory handling is that the EEPROM of the card defines
-		  the regulatory limits and the user is only allowed to restrict the settings
-		  even further, even if the country allows frequencies or power levels that
-		  are forbidden by the EEPROM settings.
+		  Enable country changes on self-managed radios such as ath11k.
+		  The firmware supplies the regulatory rules for these radios.
+		  For drivers using ath.ko this also enables the user regulatory
+		  domain instead of enforcing the EEPROM domain.
 
-		  Select this option if you want the driver to respect the user's decision about
-		  regulatory settings.
-
+  if PACKAGE_kmod-ath
 	config PACKAGE_ATH_DEBUG
 		bool "Atheros wireless debugging"
 		help
@@ -224,7 +222,7 @@ define KernelPackage/ath9k
   $(call KernelPackage/mac80211/Default)
   TITLE:=Atheros 802.11n PCI wireless cards support
   URL:=https://wireless.wiki.kernel.org/en/users/drivers/ath9k
-  DEPENDS+= @PCI_SUPPORT||TARGET_ath79 +kmod-ath9k-common
+  DEPENDS+= @PCI_SUPPORT||TARGET_ath79 +kmod-ath9k-common +@KERNEL_PAGE_POOL
   FILES:= \
 	$(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath9k/ath9k.ko
   AUTOLOAD:=$(call AutoProbe,ath9k)
@@ -343,7 +341,7 @@ define KernelPackage/ath11k
   $(call KernelPackage/mac80211/Default)
   TITLE:=Qualcomm 802.11ax wireless chipset support (common code)
   URL:=https://wireless.wiki.kernel.org/en/users/drivers/ath11k
-  DEPENDS+= +kmod-ath +@DRIVER_11AC_SUPPORT +@DRIVER_11AX_SUPPORT \
+  DEPENDS+= +kmod-mac80211 +@DRIVER_11AC_SUPPORT +@DRIVER_11AX_SUPPORT \
   +kmod-crypto-michael-mic +ATH11K_THERMAL:kmod-hwmon-core \
   +ATH11K_THERMAL:kmod-thermal +kmod-qcom-qmi-helpers \
   $(if $(DUMP),,$(if $(CONFIG_ATH11K_NSS_WIFI),+kmod-nss-wifi-drv))

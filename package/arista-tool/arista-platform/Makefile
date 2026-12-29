@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 include $(TOPDIR)/rules.mk
 PKG_NAME:=arista-platform
-PKG_VERSION:=20261115
-PKG_RELEASE:=1
+PKG_VERSION:=20261221
+PKG_RELEASE:=2
 PKG_LICENSE:=GPL-2.0-or-later
 include $(INCLUDE_DIR)/package.mk
 
